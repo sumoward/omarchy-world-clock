@@ -7,7 +7,7 @@ Defaults: **Bangalore** (Asia/Kolkata), **Dublin** (Europe/Dublin), **New York**
 Financial Times look: salmon #fff1e5, ink, claret day / teal night, serif; proper dark variant.
 
 ## Install / try
-Copy to Omarchy plugins dir, enable sumoward.world-clock. Capture real preview.png on Dell. Tests: python3 -m unittest discover -s omarchy/tests.
+Copy to Omarchy plugins dir, enable sumoward.world-clock. Capture real preview.png on Dell. Tests: python3 -m unittest discover -s tests.
 
 ## Configure
 See [docs/configure.md](docs/configure.md) and [wiki draft](docs/wiki/Configure.md).

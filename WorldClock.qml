@@ -28,19 +28,30 @@ BarWidget {
   function refresh() { if (!statusProcess.running) statusProcess.running = true }
   Component.onCompleted: refresh()
 
-  Timer { interval: 1000; repeat: true; running: true
-          onTriggered: root.refresh() }
+  Timer {
+    interval: (root.state && root.state.showSeconds) ? 1000 : 15000
+    repeat: true
+    running: true
+    onTriggered: root.refresh()
+  }
 
   Process {
     id: statusProcess
-    command: [root.program, "status", "--json"]
+    command: ["python3", root.program, "status", "--json"]
     stdout: StdioCollector {
       onStreamFinished: {
         if (!text.trim()) return
-        try { root.state = JSON.parse(text) } catch (e) { root.error = true }
+        try {
+          root.state = JSON.parse(text)
+          root.error = false
+        } catch (e) {
+          root.error = true
+        }
       }
     }
-    onExited: function(exitCode) { root.error = exitCode !== 0 }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) root.error = true
+    }
   }
 
   WidgetButton {
@@ -49,7 +60,7 @@ BarWidget {
     bar: root.bar
     text: root.error || !root.state ? "World Clock" : root.state.bar
     tooltipText: root.error
-      ? "World Clock helper failed. Try omarchy-world-clock status in a terminal."
+      ? "World Clock helper failed. Try python3 omarchy-world-clock status in a terminal."
       : root.state ? root.state.tooltip : "World Clock is loading"
     onPressed: function(mouseButton) { root.panelOpen = !root.panelOpen }
   }
@@ -60,7 +71,7 @@ BarWidget {
     anchor.window: root.QsWindow.window
     anchor.rect.x: root.x
     anchor.rect.y: root.height + 6
-    implicitWidth: 320
+    implicitWidth: 360
     implicitHeight: panel.implicitHeight
     color: "transparent"
     Rectangle {
@@ -72,23 +83,41 @@ BarWidget {
         id: column
         anchors { left: parent.left; right: parent.right; top: parent.top
                   margins: 12 }
-        spacing: 4
+        spacing: 6
         Text { text: "World Clock"; font.family: "Georgia, serif"
                font.pixelSize: 20; color: root.ink }
         Rectangle { width: parent.width; height: 2; color: root.claret }
         Repeater {
           model: root.state ? root.state.clocks : []
-          Row {
-            width: column.width; spacing: 8
-            Text { text: modelData.label; width: 120
-                   font.family: "Georgia, serif"; font.pixelSize: 15
-                   color: root.ink }
-            Text { text: modelData.time; font.family: "Georgia, serif"
-                   font.pixelSize: 20
-                   color: modelData.daytime ? root.claret : root.teal }
-            Text { text: modelData.day + " " + modelData.offset
-                   font.pixelSize: 11; color: root.muted
-                   anchors.verticalCenter: parent.verticalCenter }
+          Item {
+            width: column.width
+            height: Math.max(labelCol.implicitHeight, timeText.implicitHeight) + 4
+            Column {
+              id: labelCol
+              anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+              width: parent.width - timeText.implicitWidth - 12
+              Text {
+                text: modelData.label
+                font.family: "Georgia, serif"
+                font.pixelSize: 15
+                color: root.ink
+                elide: Text.ElideRight
+                width: parent.width
+              }
+              Text {
+                text: modelData.day + " · " + modelData.offset
+                font.pixelSize: 11
+                color: root.muted
+              }
+            }
+            Text {
+              id: timeText
+              anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+              text: modelData.time
+              font.family: "Georgia, serif"
+              font.pixelSize: 20
+              color: modelData.daytime ? root.claret : root.teal
+            }
           }
         }
         Text { text: "Config: ~/.config/omarchy-world-clock/config.json"
