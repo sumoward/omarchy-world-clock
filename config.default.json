@@ -1,0 +1,4 @@
+{"hour12": false, "showSeconds": false, "theme": "auto",
+ "zones": [{"zone": "Asia/Kolkata", "label": "Bangalore"},
+           {"zone": "Europe/Dublin", "label": "Dublin"},
+           {"zone": "America/New_York", "label": "New York"}]}

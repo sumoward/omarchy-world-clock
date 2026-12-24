@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Omarchy World Clock helper: prints JSON for the QML bar widget.
+Config: $XDG_CONFIG_HOME/omarchy-world-clock/config.json
+  {"hour12": false, "showSeconds": false,
+   "zones": [{"zone": "Asia/Kolkata", "label": "Bangalore"}, ...]}
+Defaults: Bangalore, Dublin, New York (Toronto: swap America/New_York
+for America/Toronto). Stdlib only."""
+import json, os, sys
+from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+DEFAULTS = {"hour12": False, "showSeconds": False, "theme": "auto", "zones": [
+    {"zone": "Asia/Kolkata", "label": "Bangalore"},
+    {"zone": "Europe/Dublin", "label": "Dublin"},
+    {"zone": "America/New_York", "label": "New York"}]}
+
+def load_config():
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    path = os.path.join(base, "omarchy-world-clock", "config.json")
+    try:
+        with open(path) as f:
+            cfg = {**DEFAULTS, **json.load(f)}
+    except (OSError, ValueError):
+        cfg = dict(DEFAULTS)
+    zones = []
+    for z in cfg.get("zones") or []:
+        try:
+            ZoneInfo(z["zone"]); zones.append(
+                {"zone": z["zone"], "label": str(z.get("label") or z["zone"])[:24]})
+        except (KeyError, TypeError, ZoneInfoNotFoundError):
+            pass
+    cfg["zones"] = zones or DEFAULTS["zones"]
+    if cfg.get("theme") not in ("auto", "light", "dark"):
+        cfg["theme"] = "auto"
+    return cfg
+
+def fmt(dt, hour12, seconds):
+    pattern = "%I:%M" if hour12 else "%H:%M"
+    if seconds:
+        pattern += ":%S"
+    out = dt.strftime(pattern)
+    if hour12:
+        out += dt.strftime(" %p")
+    return out
+
+def snapshot(now=None, cfg=None):
+    cfg = cfg or load_config()
+    now = now or datetime.now(tz=ZoneInfo("UTC"))
+    clocks = []
+    for z in cfg["zones"]:
+        local = now.astimezone(ZoneInfo(z["zone"]))
+        clocks.append({"label": z["label"], "zone": z["zone"],
+            "time": fmt(local, cfg["hour12"], cfg["showSeconds"]),
+            "day": local.strftime("%a %d %b"),
+            "offset": "UTC" + local.strftime("%z")[:3] + ":" + local.strftime("%z")[3:],
+            "daytime": 7 <= local.hour < 19})
+    # auto: Omarchy shells are dark by default; set theme light for FT paper.
+    theme = cfg.get("theme") if cfg.get("theme") in ("light", "dark") else "dark"
+    return {"theme": theme, "clocks": clocks,
+            "bar": "  ·  ".join(f'{c["label"]} {c["time"]}' for c in clocks),
+            "tooltip": "\n".join(
+                f'{c["label"]}: {c["time"]} ({c["day"]}, {c["offset"]})'
+                for c in clocks)}
+
+if __name__ == "__main__":
+    if sys.argv[1:] in ([], ["status"], ["status", "--json"]):
+        print(json.dumps(snapshot()))
+    elif sys.argv[1:] == ["config-path"]:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+        print(os.path.join(base, "omarchy-world-clock", "config.json"))
+    else:
+        sys.exit("usage: omarchy-world-clock [status --json|config-path]")
