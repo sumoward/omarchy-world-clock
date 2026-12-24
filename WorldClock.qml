@@ -108,6 +108,8 @@ BarWidget {
                 text: modelData.day + " · " + modelData.offset
                 font.pixelSize: 11
                 color: root.muted
+                elide: Text.ElideRight
+                width: parent.width
               }
             }
             Text {
@@ -121,6 +123,7 @@ BarWidget {
           }
         }
         Text { text: "Config: ~/.config/omarchy-world-clock/config.json"
+               width: parent.width; elide: Text.ElideRight
                font.pixelSize: 10; color: root.muted }
       }
     }
