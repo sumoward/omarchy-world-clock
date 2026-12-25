@@ -1,15 +1,13 @@
 # Install
 
-## World Clock for JetBrains
-JDK 21; `./gradlew buildPlugin test`. Install zip via Settings > Plugins > Install Plugin from Disk.
+```sh
+omarchy plugin add https://github.com/sumoward/omarchy-world-clock.git --enable
+```
 
-## World Clock for Chrome
-`chrome://extensions` > Developer mode > Load unpacked > repo root. Tests: `node --test tests/clock.test.mjs`.
+The helper needs `python3`. Click the bar widget to open or close the panel.
 
-## World Clock for Omarchy
-Copy to Omarchy plugins dir, enable `sumoward.world-clock`. Capture real `preview.png` on Omarchy before submission. Tests: `python3 -m unittest discover -s tests`.
+Tests (from a clone of the repo): `python3 -m unittest discover -s tests`.
 
-## World Clock for Herdr / Pi Swarm
-Copy `world-clock` to `~/.local/bin/` and paste `tmux.conf.snippet` into `~/.tmux.conf`. Tests: `python3 -m unittest discover -s tests`.
+Sibling surfaces have their own repos: [JetBrains](https://github.com/sumoward/world-clock-jetbrains) · [Chrome](https://github.com/sumoward/world-clock-chrome) · [Herdr](https://github.com/sumoward/world-clock-herdr).
 
 [Home](Home) · [Install](Install) · [Configure](Configure) · [Publish](Publish)

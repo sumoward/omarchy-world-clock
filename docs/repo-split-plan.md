@@ -1,5 +1,7 @@
 # Repo-split plan
 
+Status: the split is done; this plan is kept for reference.
+
 Recommendation: **four repos** (marketplaces want one plugin per repo; Omarchy requires root manifest/preview), plus optional umbrella.
 
 1. `sumoward/world-clock-jetbrains` — jetbrains/ contents at root
