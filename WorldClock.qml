@@ -4,8 +4,7 @@ import Quickshell.Io
 import qs.Ui
 
 // World Clock bar widget. FT look: salmon/ink/claret/teal, serif panel.
-// Zones/labels/12-24h/seconds come from
-// ~/.config/omarchy-world-clock/config.json (see config.default.json).
+// The helper reads zones, labels and time format from config.json.
 BarWidget {
   id: root
   moduleName: "sumoward.world-clock"
@@ -15,6 +14,7 @@ BarWidget {
   property var state: null
   property bool error: false
   property bool panelOpen: false
+  readonly property bool showSeconds: state !== null && state.showSeconds === true
   readonly property bool dark: state !== null && state.theme === "dark"
   readonly property color paper: dark ? "#1a1817" : "#fff1e5"
   readonly property color ink: dark ? "#f2e8dd" : "#33302e"
@@ -25,13 +25,23 @@ BarWidget {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  function refresh() { if (!statusProcess.running) statusProcess.running = true }
+  function scheduleRefresh() {
+    const period = root.showSeconds ? 1000 : 60000
+    const delay = period - (Date.now() % period) + (root.showSeconds ? 25 : 50)
+    refreshTimer.interval = Math.max(250, Math.min(60050, delay))
+    refreshTimer.restart()
+  }
+
+  function refresh() {
+    if (!statusProcess.running) statusProcess.running = true
+    root.scheduleRefresh()
+  }
+
   Component.onCompleted: refresh()
+  onShowSecondsChanged: scheduleRefresh()
 
   Timer {
-    interval: (root.state && root.state.showSeconds) ? 1000 : 15000
-    repeat: true
-    running: true
+    id: refreshTimer
     onTriggered: root.refresh()
   }
 
@@ -40,9 +50,14 @@ BarWidget {
     command: ["python3", root.program, "status", "--json"]
     stdout: StdioCollector {
       onStreamFinished: {
-        if (!text.trim()) return
         try {
-          root.state = JSON.parse(text)
+          const parsed = text.trim() ? JSON.parse(text) : null
+          if (!(parsed && typeof parsed === "object"
+                && typeof parsed.bar === "string" && Array.isArray(parsed.clocks))) {
+            root.error = true
+            return
+          }
+          root.state = parsed
           root.error = false
         } catch (e) {
           root.error = true
@@ -67,7 +82,7 @@ BarWidget {
 
   // Panel: FT salmon paper, ink serif, claret day / teal night.
   PopupWindow {
-    visible: root.panelOpen && root.state !== null
+    visible: root.panelOpen && !root.error && root.state !== null
     anchor.window: root.QsWindow.window
     anchor.rect.x: root.x
     anchor.rect.y: root.height + 6
@@ -98,6 +113,7 @@ BarWidget {
               width: parent.width - timeText.implicitWidth - 12
               Text {
                 text: modelData.label
+                textFormat: Text.PlainText
                 font.family: "Georgia, serif"
                 font.pixelSize: 15
                 color: root.ink
@@ -106,6 +122,7 @@ BarWidget {
               }
               Text {
                 text: modelData.day + " · " + modelData.offset
+                textFormat: Text.PlainText
                 font.pixelSize: 11
                 color: root.muted
                 elide: Text.ElideRight
@@ -116,13 +133,16 @@ BarWidget {
               id: timeText
               anchors { right: parent.right; verticalCenter: parent.verticalCenter }
               text: modelData.time
+              textFormat: Text.PlainText
               font.family: "Georgia, serif"
               font.pixelSize: 20
               color: modelData.daytime ? root.claret : root.teal
             }
           }
         }
-        Text { text: "Config: ~/.config/omarchy-world-clock/config.json"
+        Text { text: "Config: " + ((root.state && root.state.configPath)
+                                  || "~/.config/omarchy-world-clock/config.json")
+               textFormat: Text.PlainText
                width: parent.width; elide: Text.ElideRight
                font.pixelSize: 10; color: root.muted }
       }

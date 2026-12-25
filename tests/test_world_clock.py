@@ -1,5 +1,9 @@
 import importlib.util, os, pathlib, tempfile, unittest
+import json
+import subprocess
+import sys
 from datetime import datetime
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 spec = importlib.util.spec_from_loader("wc", loader=None)
@@ -9,6 +13,12 @@ exec(compile(src.read_text(), str(src), "exec"), wc.__dict__)
 
 
 class TestWorldClock(unittest.TestCase):
+    def load_config(self, raw):
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "config.json"
+            path.write_text(json.dumps(raw), encoding="utf-8")
+            return wc.load_config(path)
+
     def test_defaults_winter(self):
         noon = datetime(2026, 12, 24, 12, tzinfo=ZoneInfo("UTC"))
         snap = wc.snapshot(now=noon, cfg=dict(wc.DEFAULTS))
@@ -37,6 +47,72 @@ class TestWorldClock(unittest.TestCase):
                 cfg = wc.load_config(p)
                 self.assertEqual(len(cfg["zones"]), 3)
                 self.assertIsNot(cfg["zones"], wc.DEFAULTS["zones"])
+
+    def test_config_accepts_only_boolean_options(self):
+        for value, expected in ((True, True), (False, False), ("false", False),
+                                ("0", False), (1, False), (None, False)):
+            with self.subTest(value=value):
+                cfg = self.load_config({"hour12": value, "showSeconds": value})
+                self.assertIs(cfg["hour12"], expected)
+                self.assertIs(cfg["showSeconds"], expected)
+
+    def test_config_normalizes_zones_and_labels(self):
+        cfg = self.load_config({"zones": [
+            {"zone": " Europe/Dublin ", "label": " Dublin "},
+            {"zone": "  America/Toronto  ", "label": "  "},
+            {"zone": "Asia/Kolkata", "label": 42},
+            {"zone": "UTC", "label": "  abcdefghijklmnopqrstuvwxyz  "},
+            {"zone": "  Not/A_Zone  "},
+        ]})
+        self.assertEqual(cfg["zones"], [
+            {"zone": "Europe/Dublin", "label": "Dublin"},
+            {"zone": "America/Toronto", "label": "America/Toronto"},
+            {"zone": "Asia/Kolkata", "label": "Asia/Kolkata"},
+            {"zone": "UTC", "label": "abcdefghijklmnopqrstuvwx"},
+        ])
+
+    def test_config_path_requires_absolute_xdg(self):
+        for xdg, base in ((None, "/home/clock/.config"), ("", "/home/clock/.config"),
+                          ("relative", "/home/clock/.config"), ("/custom", "/custom")):
+            with self.subTest(xdg=xdg):
+                env = {"HOME": "/home/clock"}
+                if xdg is not None:
+                    env["XDG_CONFIG_HOME"] = xdg
+                with patch.dict(os.environ, env, clear=True):
+                    self.assertEqual(wc.config_path(),
+                                     base + "/omarchy-world-clock/config.json")
+
+    def test_snapshot_config_path_abbreviates_only_home_directory(self):
+        for xdg, base in (("", "~/.config"), ("/home/clock/custom", "~/custom"),
+                          ("/home/clock-other/custom", "/home/clock-other/custom")):
+            with self.subTest(xdg=xdg):
+                with patch.dict(os.environ, {"HOME": "/home/clock", "XDG_CONFIG_HOME": xdg}):
+                    snap = wc.snapshot(cfg=dict(wc.DEFAULTS))
+                self.assertEqual(snap["configPath"],
+                                 base + "/omarchy-world-clock/config.json")
+
+    def test_invalid_theme_falls_back_to_auto_and_displays_dark(self):
+        cfg = self.load_config({"theme": "invalid"})
+        self.assertEqual(cfg["theme"], "auto")
+        self.assertEqual(wc.snapshot(cfg=cfg)["theme"], "dark")
+
+    def test_cli_exit_codes(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = {**os.environ, "HOME": d, "XDG_CONFIG_HOME": ""}
+            cli = [sys.executable, str(src)]
+            status = subprocess.run([*cli, "status", "--json"], env=env,
+                                    capture_output=True, text=True)
+            self.assertEqual(status.returncode, 0, status.stderr)
+            self.assertEqual(len(json.loads(status.stdout)["clocks"]), 3)
+            config = subprocess.run([*cli, "config-path"], env=env,
+                                    capture_output=True, text=True)
+            self.assertEqual(config.returncode, 0, config.stderr)
+            self.assertEqual(config.stdout.strip(),
+                             f"{d}/.config/omarchy-world-clock/config.json")
+            invalid = subprocess.run([*cli, "invalid"], env=env,
+                                     capture_output=True, text=True)
+            self.assertEqual(invalid.returncode, 1)
+            self.assertIn("usage:", invalid.stderr)
 
 
 if __name__ == "__main__":

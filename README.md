@@ -2,15 +2,19 @@
 
 QML bar widget + FT panel, stdlib Python helper, manifest sumoward.world-clock.
 
-Defaults: **Bangalore** (Asia/Kolkata), **Dublin** (Europe/Dublin), **New York** (America/New_York; Toronto America/Toronto one-click swap). Fully configurable: add/remove/reorder zones, custom labels, 12/24-hour, seconds, `theme: auto|light|dark`.
+Defaults: **Bangalore** (Asia/Kolkata), **Dublin** (Europe/Dublin), **New York** (America/New_York). Configure the zone list (including swapping New York for Toronto), labels, 12/24-hour format, seconds, and theme.
 
 Financial Times look: salmon #fff1e5, ink, claret day / teal night, serif; proper dark variant.
 
 ## Install / try
-Copy to Omarchy plugins dir, enable sumoward.world-clock. Capture real preview.png on Dell. Tests: python3 -m unittest discover -s tests.
+```sh
+omarchy plugin add https://github.com/sumoward/omarchy-world-clock.git --enable
+```
+
+Tests: `python3 -m unittest discover -s tests`.
 
 ## Configure
-See [docs/configure.md](docs/configure.md) and [wiki draft](docs/wiki/Configure.md).
+See [docs/configure.md](docs/configure.md).
 
 ## Publish
 Push repo, file omacom/omarchy-plugin-marketplace submission issue. Nothing published without Brian's approval.
