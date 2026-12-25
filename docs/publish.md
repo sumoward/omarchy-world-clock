@@ -1,13 +1,5 @@
 # Publish
 
-## World Clock for JetBrains
-JetBrains Marketplace vendor account, upload signed zip, moderation (or tag `v*` to trigger the Release workflow).
+Replace the root `preview.png` with a real capture of the bar widget and open panel on Omarchy (the committed image does not match the current panel layout), then file an `omacom/omarchy-plugin-marketplace` submission issue. Nothing is published without Brian's approval.
 
-## World Clock for Chrome
-Chrome Web Store developer account ($5 one-off), zip repo root, submit.
-
-## World Clock for Omarchy
-Push repo with `preview.png`, then file an `omacom/omarchy-plugin-marketplace` submission issue.
-
-## World Clock for Herdr / Pi Swarm
-GitHub repo + release; no external marketplace.
+Sibling surfaces have their own repos: [JetBrains](https://github.com/sumoward/world-clock-jetbrains) · [Chrome](https://github.com/sumoward/world-clock-chrome) · [Herdr](https://github.com/sumoward/world-clock-herdr).
