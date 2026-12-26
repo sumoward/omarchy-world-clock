@@ -28,6 +28,43 @@ class TestWorldClock(unittest.TestCase):
         )
         self.assertFalse(snap["showSeconds"])
 
+    def test_bar_style_defaults_and_validation(self):
+        self.assertEqual(self.load_config({})["barStyle"], "auto")
+        for value, expected in (("auto", "auto"), ("full", "full"), ("compact", "compact"),
+                                ("invalid", "auto"), ("", "auto"), (None, "auto"),
+                                (False, "auto"), (["compact"], "auto")):
+            with self.subTest(value=value):
+                cfg = self.load_config({"barStyle": value})
+                self.assertEqual(cfg["barStyle"], expected)
+                self.assertEqual(wc.snapshot(cfg=cfg)["barStyle"], expected)
+                self.assertEqual(wc.snapshot(cfg={**cfg, "barStyle": value})["barStyle"],
+                                 expected)
+
+    def test_bar_compact_default_cities(self):
+        noon = datetime(2026, 12, 24, 12, 0, 9, tzinfo=ZoneInfo("UTC"))
+        for show_seconds, expected in (
+            (False, "Ban 17:30 · Dub 12:00 · NY 07:00"),
+            (True, "Ban 17:30:09 · Dub 12:00:09 · NY 07:00:09"),
+        ):
+            with self.subTest(show_seconds=show_seconds):
+                cfg = self.load_config({"showSeconds": show_seconds})
+                self.assertEqual(wc.snapshot(now=noon, cfg=cfg)["barCompact"], expected)
+
+    def test_bar_compact_uses_short_label_overrides(self):
+        noon = datetime(2026, 12, 24, 12, tzinfo=ZoneInfo("UTC"))
+        cfg = self.load_config({"barStyle": "compact", "zones": [
+            {"zone": "UTC", "label": "Original Name", "shortLabel": "  OverrideExtra  "},
+            {"zone": "UTC", "label": "UTC", "shortLabel": "  "},
+            {"zone": "UTC", "label": "Rio de Janeiro City", "shortLabel": 123},
+        ]})
+        snap = wc.snapshot(now=noon, cfg=cfg)
+        self.assertEqual(snap["barStyle"], "compact")
+        self.assertEqual(snap["barCompact"], "Override 12:00 · UTC 12:00 · RDJ 12:00")
+        self.assertEqual(snap["bar"], "Original Name 12:00  ·  UTC 12:00  ·  Rio de Janeiro City 12:00")
+        self.assertEqual([clock["label"] for clock in snap["clocks"]],
+                         ["Original Name", "UTC", "Rio de Janeiro City"])
+        self.assertIn("Original Name: 12:00", snap["tooltip"])
+
     def test_toronto_and_dst(self):
         cfg = {"hour12": True, "showSeconds": True, "zones": [
             {"zone": "America/Toronto", "label": "Toronto"},

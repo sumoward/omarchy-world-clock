@@ -15,6 +15,11 @@ BarWidget {
   property bool error: false
   property bool panelOpen: false
   readonly property bool showSeconds: state !== null && state.showSeconds === true
+  readonly property string barStyle: state ? state.barStyle || "auto" : "auto"
+  readonly property real barWidth: root.QsWindow.window ? root.QsWindow.window.width : 0
+  readonly property int labelBudget: barWidth > 0
+    ? Math.max(0, Math.max(160, Math.floor(barWidth * 0.28)) - 24)
+    : 0
   readonly property bool dark: state !== null && state.theme === "dark"
   readonly property color paper: dark ? "#1a1817" : "#fff1e5"
   readonly property color ink: dark ? "#f2e8dd" : "#33302e"
@@ -53,7 +58,8 @@ BarWidget {
         try {
           const parsed = text.trim() ? JSON.parse(text) : null
           if (!(parsed && typeof parsed === "object"
-                && typeof parsed.bar === "string" && Array.isArray(parsed.clocks))) {
+                && typeof parsed.bar === "string" && typeof parsed.barCompact === "string"
+                && Array.isArray(parsed.clocks))) {
             root.error = true
             return
           }
@@ -69,11 +75,33 @@ BarWidget {
     }
   }
 
+  TextMetrics {
+    id: fullLabel
+    font: compactLabel.font
+    text: root.state ? root.state.bar : ""
+  }
+
+  TextMetrics {
+    id: compactLabel
+    font.family: button.fontFamily
+    font.pixelSize: button.fontSize
+    text: root.state ? root.state.barCompact : ""
+    elide: Qt.ElideRight
+    elideWidth: root.labelBudget
+  }
+
   WidgetButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.error || !root.state ? "World Clock" : root.state.bar
+    text: {
+      if (root.error || !root.state) return "World Clock"
+      if (root.barStyle === "compact") return compactLabel.text
+      if (root.barStyle === "full" || root.barWidth <= 0
+          || fullLabel.advanceWidth <= root.labelBudget) return fullLabel.text
+      return compactLabel.advanceWidth <= root.labelBudget
+        ? compactLabel.text : compactLabel.elidedText
+    }
     tooltipText: root.error
       ? "World Clock helper failed. Try python3 omarchy-world-clock status in a terminal."
       : root.state ? root.state.tooltip : "World Clock is loading"
