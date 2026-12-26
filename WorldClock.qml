@@ -77,15 +77,28 @@ BarWidget {
     tooltipText: root.error
       ? "World Clock helper failed. Try python3 omarchy-world-clock status in a terminal."
       : root.state ? root.state.tooltip : "World Clock is loading"
-    onPressed: function(mouseButton) { root.panelOpen = !root.panelOpen }
+    onPressed: function(mouseButton) {
+      const window = popup.anchor.window
+      if (!root.panelOpen && window) {
+        const point = window.contentItem.mapFromItem(
+          button, (button.width - popup.implicitWidth) / 2, button.height + 6)
+        popup.anchor.rect.x = Math.round(point.x)
+        popup.anchor.rect.y = Math.round(point.y)
+      }
+      root.panelOpen = !root.panelOpen
+    }
   }
 
   // Panel: FT salmon paper, ink serif, claret day / teal night.
   PopupWindow {
+    id: popup
     visible: root.panelOpen && !root.error && root.state !== null
-    anchor.window: root.QsWindow.window
-    anchor.rect.x: root.x
-    anchor.rect.y: root.height + 6
+    anchor {
+      window: root.QsWindow.window
+      adjustment: PopupAdjustment.Slide
+      edges: Edges.Top | Edges.Left
+      gravity: Edges.Bottom | Edges.Right
+    }
     implicitWidth: 360
     implicitHeight: panel.implicitHeight
     color: "transparent"
