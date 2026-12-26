@@ -14,6 +14,8 @@ omarchy plugin add https://github.com/sumoward/omarchy-world-clock.git --enable
 Tests: `python3 -m unittest discover -s tests`.
 
 ## Configure
+The `barStyle` setting defaults to `auto`: the bar uses the full label when it fits, then tries a compact label and elides it if needed. Set `full` or `compact` to always use that format. Each zone can set an optional `shortLabel` (up to 8 characters) for the compact bar. The tooltip and popup still show the full city names and times.
+
 See [docs/configure.md](docs/configure.md).
 
 ## Publish

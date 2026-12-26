@@ -2,14 +2,15 @@
 """Omarchy World Clock helper: prints JSON for the QML bar widget.
 Config: $XDG_CONFIG_HOME/omarchy-world-clock/config.json
   {"hour12": false, "showSeconds": false, "theme": "auto|light|dark",
-   "zones": [{"zone": "Asia/Kolkata", "label": "Bangalore"}, ...]}
+   "barStyle": "auto|full|compact",
+   "zones": [{"zone": "Asia/Kolkata", "label": "Bangalore", "shortLabel": "Ban"}, ...]}
 Defaults: Bangalore, Dublin, New York (Toronto: swap America/New_York
 for America/Toronto). Stdlib only."""
 import json, os, sys
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-DEFAULTS = {"hour12": False, "showSeconds": False, "theme": "auto", "zones": [
+DEFAULTS = {"hour12": False, "showSeconds": False, "theme": "auto", "barStyle": "auto", "zones": [
     {"zone": "Asia/Kolkata", "label": "Bangalore"},
     {"zone": "Europe/Dublin", "label": "Dublin"},
     {"zone": "America/New_York", "label": "New York"}]}
@@ -24,6 +25,10 @@ def config_path():
     if not base or not os.path.isabs(base):
         base = os.path.expanduser("~/.config")
     return os.path.join(base, "omarchy-world-clock", "config.json")
+
+
+def bar_style(value):
+    return value if value in ("auto", "full", "compact") else DEFAULTS["barStyle"]
 
 
 def load_config(path=None):
@@ -49,10 +54,14 @@ def load_config(path=None):
             label = label.strip() if isinstance(label, str) else ""
             try:
                 ZoneInfo(zone_name)
-                zones.append({
+                zone = {
                     "zone": zone_name,
                     "label": (label or zone_name)[:24],
-                })
+                }
+                override = z.get("shortLabel")
+                if isinstance(override, str) and (override := override.strip()):
+                    zone["shortLabel"] = override[:8]
+                zones.append(zone)
             except (KeyError, TypeError, ValueError, ZoneInfoNotFoundError):
                 pass
     cfg["zones"] = zones or default_zones()
@@ -61,7 +70,15 @@ def load_config(path=None):
             cfg[key] = False
     if cfg.get("theme") not in ("auto", "light", "dark"):
         cfg["theme"] = "auto"
+    cfg["barStyle"] = bar_style(cfg.get("barStyle"))
     return cfg
+
+
+def short_label(label):
+    words = label.split()
+    if len(words) > 1:
+        return "".join(word[0].upper() for word in words[:3])[:3]
+    return words[0][:3] if words else ""
 
 
 def fmt(dt, hour12, seconds):
@@ -78,13 +95,16 @@ def snapshot(now=None, cfg=None):
     cfg = cfg or load_config()
     now = now or datetime.now(tz=ZoneInfo("UTC"))
     clocks = []
+    compact = []
     for z in cfg["zones"]:
         local = now.astimezone(ZoneInfo(z["zone"]))
+        time = fmt(local, cfg["hour12"], cfg["showSeconds"])
         clocks.append({"label": z["label"], "zone": z["zone"],
-            "time": fmt(local, cfg["hour12"], cfg["showSeconds"]),
+            "time": time,
             "day": local.strftime("%a %d %b"),
             "offset": "UTC" + local.strftime("%z")[:3] + ":" + local.strftime("%z")[3:],
             "daytime": 7 <= local.hour < 19})
+        compact.append(f'{z.get("shortLabel") or short_label(z["label"])} {time}')
     # auto: Omarchy shells are dark by default; set theme light for FT paper.
     theme = cfg.get("theme") if cfg.get("theme") in ("light", "dark") else "dark"
     path = config_path()
@@ -92,9 +112,11 @@ def snapshot(now=None, cfg=None):
     if path == home or path.startswith(home + os.sep):
         path = "~" + path[len(home):]
     return {"theme": theme, "showSeconds": bool(cfg.get("showSeconds", False)),
+            "barStyle": bar_style(cfg.get("barStyle")),
             "configPath": path,
             "clocks": clocks,
             "bar": "  ·  ".join(f'{c["label"]} {c["time"]}' for c in clocks),
+            "barCompact": " · ".join(compact),
             "tooltip": "\n".join(
                 f'{c["label"]}: {c["time"]} ({c["day"]}, {c["offset"]})'
                 for c in clocks)}
