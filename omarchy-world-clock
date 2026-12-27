@@ -15,6 +15,164 @@ DEFAULTS = {"hour12": False, "showSeconds": False, "theme": "auto", "barStyle": 
     {"zone": "Europe/Dublin", "label": "Dublin"},
     {"zone": "America/New_York", "label": "New York"}]}
 
+PALETTE = {
+    "india":       ("#B34700", "#FF9933"),
+    "ireland":     ("#0C7038", "#4ADE80"),
+    "usa":         ("#1D4ED8", "#60A5FA"),
+    "canada":      ("#C8102E", "#F87171"),
+    "uk":          ("#1E3A8A", "#7AA2F7"),
+    "france":      ("#0055A4", "#66A3FF"),
+    "germany":     ("#854D0E", "#FACC15"),
+    "italy":       ("#006B4E", "#34D399"),
+    "spain":       ("#B91C1C", "#FB7185"),
+    "netherlands": ("#B53D00", "#FB923C"),
+    "sweden":      ("#005B99", "#FDE047"),
+    "switzerland": ("#B91C1C", "#FCA5A5"),
+    "poland":      ("#BE123C", "#FDA4AF"),
+    "portugal":    ("#166534", "#4ADE80"),
+    "greece":      ("#0369A1", "#38BDF8"),
+    "ukraine":     ("#0057B7", "#FFD700"),
+    "singapore":   ("#BE123C", "#FB7185"),
+    "japan":       ("#BC002D", "#FF6B81"),
+    "korea":       ("#1D4ED8", "#60A5FA"),
+    "china":       ("#B91C1C", "#F87171"),
+    "taiwan":      ("#1E40AF", "#93C5FD"),
+    "uae":         ("#046C4E", "#34D399"),
+    "israel":      ("#0369A1", "#38BDF8"),
+    "australia":   ("#006847", "#FACC15"),
+    "nz":          ("#0F6E66", "#2DD4BF"),
+    "brazil":      ("#15703A", "#4ADE80"),
+    "mexico":      ("#006847", "#34D399"),
+    "argentina":   ("#0369A1", "#7DD3FC"),
+    "southafrica": ("#15703A", "#4ADE80"),
+    "utc":         ("#990F3D", "#E56B8C"),
+}
+
+ZONE_TO_COUNTRY = {
+    "Asia/Kolkata": "india", "Asia/Calcutta": "india",
+    "Europe/Dublin": "ireland", "Eire": "ireland",
+    "America/New_York": "usa", "America/Chicago": "usa", "America/Denver": "usa",
+    "America/Los_Angeles": "usa", "America/Phoenix": "usa", "America/Anchorage": "usa",
+    "America/Detroit": "usa", "Pacific/Honolulu": "usa",
+    "US/Eastern": "usa", "US/Central": "usa", "US/Mountain": "usa", "US/Pacific": "usa",
+    "America/Toronto": "canada", "America/Vancouver": "canada", "America/Montreal": "canada",
+    "America/Halifax": "canada", "America/Edmonton": "canada", "America/Winnipeg": "canada",
+    "America/St_Johns": "canada", "Canada/Eastern": "canada", "Canada/Pacific": "canada",
+    "Europe/London": "uk", "Europe/Belfast": "uk", "GB": "uk",
+    "Europe/Paris": "france",
+    "Europe/Berlin": "germany",
+    "Europe/Rome": "italy",
+    "Europe/Madrid": "spain", "Atlantic/Canary": "spain",
+    "Europe/Amsterdam": "netherlands",
+    "Europe/Stockholm": "sweden",
+    "Europe/Zurich": "switzerland",
+    "Europe/Warsaw": "poland",
+    "Europe/Lisbon": "portugal",
+    "Europe/Athens": "greece",
+    "Europe/Kyiv": "ukraine", "Europe/Kiev": "ukraine",
+    "Asia/Singapore": "singapore",
+    "Asia/Tokyo": "japan",
+    "Asia/Seoul": "korea",
+    "Asia/Shanghai": "china", "Asia/Hong_Kong": "china", "Asia/Chongqing": "china",
+    "Asia/Taipei": "taiwan",
+    "Asia/Dubai": "uae",
+    "Asia/Jerusalem": "israel",
+    "Pacific/Auckland": "nz",
+    "America/Sao_Paulo": "brazil", "America/Fortaleza": "brazil", "America/Recife": "brazil",
+    "America/Mexico_City": "mexico", "America/Cancun": "mexico", "America/Monterrey": "mexico",
+    "Africa/Johannesburg": "southafrica",
+    "UTC": "utc", "Etc/UTC": "utc", "Etc/GMT": "utc", "GMT": "utc",
+}
+
+FALLBACK_COLOURS = (
+    ("#990F3D", "#E56B8C"),
+    ("#0D6E77", "#4DB6C0"),
+    ("#1D4ED8", "#60A5FA"),
+    ("#0C7038", "#4ADE80"),
+    ("#B34700", "#FF9933"),
+    ("#6D28D9", "#C084FC"),
+    ("#A1420A", "#FBBF24"),
+    ("#BE123C", "#FB7185"),
+)
+
+
+def all_national_colour_pairs():
+    return [*PALETTE.values(), *FALLBACK_COLOURS]
+
+
+def normalize_hex_color(raw):
+    if not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if len(s) == 7 and s.startswith("#") and all(c in "0123456789abcdefABCDEF" for c in s[1:]):
+        return s.upper()
+    if len(s) == 4 and s.startswith("#") and all(c in "0123456789abcdefABCDEF" for c in s[1:]):
+        return f"#{s[1]*2}{s[2]*2}{s[3]*2}".upper()
+    return None
+
+
+def _hex_to_rgb(hx):
+    n = int(hx[1:], 16)
+    return (n >> 16) & 255, (n >> 8) & 255, n & 255
+
+
+def _rgb_to_hex(r, g, b):
+    clamp = lambda v: max(0, min(255, round(v)))
+    return f"#{clamp(r):02X}{clamp(g):02X}{clamp(b):02X}"
+
+
+def _rel_luminance(hx):
+    vals = []
+    for c in _hex_to_rgb(hx):
+        s = c / 255.0
+        vals.append(s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * vals[0] + 0.7152 * vals[1] + 0.0722 * vals[2]
+
+
+def contrast_ratio(a, b):
+    la, lb = _rel_luminance(a), _rel_luminance(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+
+def adapt_color_for_theme(hx, is_dark):
+    norm = normalize_hex_color(hx)
+    if not norm:
+        return "#F2E8DD" if is_dark else "#33302E"
+    bg = "#1A1817" if is_dark else "#FFF1E5"
+    if contrast_ratio(norm, bg) >= 4.5:
+        return norm
+    r, g, b = _hex_to_rgb(norm)
+    tr, tg, tb = (255, 255, 255) if is_dark else (26, 24, 23)
+    for step in range(1, 21):
+        t = step / 20.0
+        cand = _rgb_to_hex(r + (tr - r) * t, g + (tg - g) * t, b + (tb - b) * t)
+        if contrast_ratio(cand, bg) >= 4.5:
+            return cand
+    return "#FFFFFF" if is_dark else "#1A1817"
+
+
+def default_zone_color_pair(zone):
+    country = ZONE_TO_COUNTRY.get(zone)
+    if country:
+        return PALETTE[country]
+    if zone.startswith("Australia/"):
+        return PALETTE["australia"]
+    if zone.startswith("America/Argentina/"):
+        return PALETTE["argentina"]
+    if zone.startswith(("America/Indiana/", "America/Kentucky/")):
+        return PALETTE["usa"]
+    h = 0
+    for ch in zone:
+        h = (h * 31 + ord(ch)) & 0xFFFFFFFF
+    return FALLBACK_COLOURS[h % len(FALLBACK_COLOURS)]
+
+
+def resolve_zone_color_pair(zone, custom_color=None):
+    norm = normalize_hex_color(custom_color)
+    if norm:
+        return adapt_color_for_theme(norm, False), adapt_color_for_theme(norm, True)
+    return default_zone_color_pair(zone)
+
 
 def default_zones():
     return [dict(z) for z in DEFAULTS["zones"]]
@@ -61,6 +219,9 @@ def load_config(path=None):
                 override = z.get("shortLabel")
                 if isinstance(override, str) and (override := override.strip()):
                     zone["shortLabel"] = override[:8]
+                color = normalize_hex_color(z.get("color"))
+                if color:
+                    zone["color"] = color
                 zones.append(zone)
             except (KeyError, TypeError, ValueError, ZoneInfoNotFoundError):
                 pass
@@ -94,19 +255,24 @@ def fmt(dt, hour12, seconds):
 def snapshot(now=None, cfg=None):
     cfg = cfg or load_config()
     now = now or datetime.now(tz=ZoneInfo("UTC"))
+    # auto: Omarchy shells are dark by default; set theme light for FT paper.
+    theme = cfg.get("theme") if cfg.get("theme") in ("light", "dark") else "dark"
+    is_dark = theme == "dark"
     clocks = []
     compact = []
     for z in cfg["zones"]:
         local = now.astimezone(ZoneInfo(z["zone"]))
         time = fmt(local, cfg["hour12"], cfg["showSeconds"])
+        c_light, c_dark = resolve_zone_color_pair(z["zone"], z.get("color"))
         clocks.append({"label": z["label"], "zone": z["zone"],
             "time": time,
             "day": local.strftime("%a %d %b"),
             "offset": "UTC" + local.strftime("%z")[:3] + ":" + local.strftime("%z")[3:],
-            "daytime": 7 <= local.hour < 19})
+            "daytime": 7 <= local.hour < 19,
+            "color": c_dark if is_dark else c_light,
+            "colorLight": c_light,
+            "colorDark": c_dark})
         compact.append(f'{z.get("shortLabel") or short_label(z["label"])} {time}')
-    # auto: Omarchy shells are dark by default; set theme light for FT paper.
-    theme = cfg.get("theme") if cfg.get("theme") in ("light", "dark") else "dark"
     path = config_path()
     home = os.path.expanduser("~").rstrip(os.sep)
     if path == home or path.startswith(home + os.sep):

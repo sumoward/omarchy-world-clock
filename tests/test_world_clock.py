@@ -151,6 +151,40 @@ class TestWorldClock(unittest.TestCase):
             self.assertEqual(invalid.returncode, 1)
             self.assertIn("usage:", invalid.stderr)
 
+    def test_national_colour_defaults_and_wcag_aa_contrast(self):
+        cfg = self.load_config({"theme": "light", "zones": [
+            {"zone": "Asia/Kolkata", "label": "Bangalore"},
+            {"zone": "Europe/Dublin", "label": "Dublin"},
+            {"zone": "America/New_York", "label": "New York"},
+            {"zone": "America/Toronto", "label": "Toronto"},
+        ]})
+        snap_light = wc.snapshot(cfg=cfg)
+        snap_dark = wc.snapshot(cfg={**cfg, "theme": "dark"})
+        self.assertEqual(len({c["color"] for c in snap_light["clocks"]}), 4)
+        self.assertEqual(len({c["color"] for c in snap_dark["clocks"]}), 4)
+        self.assertEqual(snap_light["clocks"][0]["color"], "#B34700")
+        self.assertEqual(snap_dark["clocks"][0]["color"], "#FF9933")
+        self.assertEqual(snap_light["clocks"][1]["color"], "#0C7038")
+        self.assertEqual(snap_dark["clocks"][1]["color"], "#4ADE80")
+        for light_hex, dark_hex in wc.all_national_colour_pairs():
+            self.assertGreaterEqual(wc.contrast_ratio(light_hex, "#FFF1E5"), 4.5, light_hex)
+            self.assertGreaterEqual(wc.contrast_ratio(dark_hex, "#1A1817"), 4.5, dark_hex)
+
+    def test_custom_color_override_validation_and_contrast_adaptation(self):
+        cfg = self.load_config({"theme": "dark", "zones": [
+            {"zone": "Europe/Dublin", "label": "Dublin", "color": "#6d28d9"},
+            {"zone": "UTC", "label": "UTC", "color": "not-hex"},
+            {"zone": "Asia/Tokyo", "label": "Tokyo", "color": "#000"},
+        ]})
+        self.assertEqual(cfg["zones"][0]["color"], "#6D28D9")
+        self.assertNotIn("color", cfg["zones"][1])
+        self.assertEqual(cfg["zones"][2]["color"], "#000000")
+        snap = wc.snapshot(cfg=cfg)
+        self.assertGreaterEqual(wc.contrast_ratio(snap["clocks"][2]["color"], "#1A1817"), 4.5)
+        self.assertGreaterEqual(wc.contrast_ratio(wc.adapt_color_for_theme("#FFFF00", False), "#FFF1E5"), 4.5)
+        qml = (pathlib.Path(__file__).parent.parent / "WorldClock.qml").read_text(encoding="utf-8")
+        self.assertIn("modelData.color", qml)
+
 
 if __name__ == "__main__":
     unittest.main()

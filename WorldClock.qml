@@ -146,12 +146,21 @@ BarWidget {
         Repeater {
           model: root.state ? root.state.clocks : []
           Item {
+            readonly property color regionColor: modelData.color
+              || (modelData.daytime ? root.claret : root.teal)
             width: column.width
-            height: Math.max(labelCol.implicitHeight, timeText.implicitHeight) + 4
+            height: Math.max(labelCol.implicitHeight, timeText.implicitHeight) + 6
+            Rectangle {
+              id: accentBar
+              anchors { left: parent.left; top: parent.top; bottom: parent.bottom; topMargin: 2; bottomMargin: 2 }
+              width: 4
+              radius: 2
+              color: parent.regionColor
+            }
             Column {
               id: labelCol
-              anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-              width: parent.width - timeText.implicitWidth - 12
+              anchors { left: accentBar.right; leftMargin: 8; verticalCenter: parent.verticalCenter }
+              width: parent.width - timeText.implicitWidth - 24
               Text {
                 text: modelData.label
                 textFormat: Text.PlainText
@@ -162,7 +171,7 @@ BarWidget {
                 width: parent.width
               }
               Text {
-                text: modelData.day + " · " + modelData.offset
+                text: modelData.day + " · " + modelData.offset + " · " + (modelData.daytime ? "day" : "night")
                 textFormat: Text.PlainText
                 font.pixelSize: 11
                 color: root.muted
@@ -177,7 +186,7 @@ BarWidget {
               textFormat: Text.PlainText
               font.family: "Georgia, serif"
               font.pixelSize: 20
-              color: modelData.daytime ? root.claret : root.teal
+              color: parent.regionColor
             }
           }
         }
