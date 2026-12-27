@@ -3,17 +3,147 @@
 Config: $XDG_CONFIG_HOME/omarchy-world-clock/config.json
   {"hour12": false, "showSeconds": false, "theme": "auto|light|dark",
    "barStyle": "auto|full|compact",
-   "zones": [{"zone": "Asia/Kolkata", "label": "Bangalore", "shortLabel": "Ban"}, ...]}
+   "zones": [{"zone": "Asia/Kolkata", "label": "Bangalore", "shortLabel": "Ban", "color": "auto"}, ...]}
 Defaults: Bangalore, Dublin, New York (Toronto: swap America/New_York
 for America/Toronto). Stdlib only."""
 import json, os, sys
+import re
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zlib import crc32
 
 DEFAULTS = {"hour12": False, "showSeconds": False, "theme": "auto", "barStyle": "auto", "zones": [
     {"zone": "Asia/Kolkata", "label": "Bangalore"},
     {"zone": "Europe/Dublin", "label": "Dublin"},
     {"zone": "America/New_York", "label": "New York"}]}
+
+COLOR_PRESETS = {
+    "india": ("#b55200", "#ff9933"),
+    "ireland": ("#0e6b38", "#34d378"),
+    "usa": ("#1b4d89", "#6da4f5"),
+    "canada": ("#b81d24", "#ff6b6b"),
+    "uk": ("#a92343", "#ff7997"),
+    "japan": ("#b00841", "#ff7096"),
+    "australia": ("#816018", "#ffcc4d"),
+    "france": ("#233e9a", "#8d9fff"),
+    "germany": ("#805923", "#ffce69"),
+    "ft-claret": ("#990f3d", "#e56b8c"),
+    "ft-teal": ("#0d7680", "#4db6c0"),
+}
+
+NATIONAL_COLORS = {
+    "Asia/Kolkata": COLOR_PRESETS["india"],
+    "Asia/Calcutta": COLOR_PRESETS["india"],
+    "Europe/Dublin": COLOR_PRESETS["ireland"],
+    "America/New_York": COLOR_PRESETS["usa"],
+    "America/Chicago": ("#344285", "#a3adff"),
+    "America/Los_Angeles": ("#265b80", "#7bc5f4"),
+    "America/Toronto": COLOR_PRESETS["canada"],
+    "America/Vancouver": COLOR_PRESETS["canada"],
+    "Europe/London": COLOR_PRESETS["uk"],
+    "Europe/Paris": COLOR_PRESETS["france"],
+    "Europe/Berlin": COLOR_PRESETS["germany"],
+    "Asia/Tokyo": COLOR_PRESETS["japan"],
+    "Australia/Sydney": COLOR_PRESETS["australia"],
+    "Australia/Melbourne": COLOR_PRESETS["australia"],
+    "Asia/Singapore": ("#ad2248", "#ff7c9b"),
+    "Asia/Shanghai": ("#a62d18", "#ff8367"),
+    "Asia/Hong_Kong": ("#a71332", "#ff768d"),
+    "Asia/Seoul": ("#2947a4", "#91a6fc"),
+    "America/Sao_Paulo": ("#2d6b13", "#9bd960"),
+    "Pacific/Auckland": ("#27356c", "#a2b4ff"),
+    "Europe/Zurich": ("#a41b39", "#fa889d"),
+    "Europe/Amsterdam": ("#a84916", "#ff9b64"),
+    "Europe/Madrid": ("#985700", "#ffb945"),
+    "Europe/Rome": ("#2c674a", "#77d4a4"),
+    "Asia/Dubai": ("#326322", "#90ca67"),
+    "Africa/Johannesburg": ("#176859", "#63d0b6"),
+    "UTC": COLOR_PRESETS["ft-claret"],
+    "Etc/UTC": COLOR_PRESETS["ft-claret"],
+}
+
+FALLBACK_COLORS = (
+    COLOR_PRESETS["ft-claret"],
+    COLOR_PRESETS["ft-teal"],
+    ("#654883", "#c6a6e2"),
+    ("#845b30", "#e6b885"),
+    ("#4c631c", "#bfcc81"),
+    ("#455976", "#9cb7d7"),
+    ("#8a443e", "#e9a39a"),
+)
+
+FT_PAPER = ("#fff1e5", "#1a1817")
+MIN_CONTRAST = 4.5
+
+
+def normalize_hex(value):
+    if not isinstance(value, str):
+        return None
+    value = value.strip().lower()
+    if re.fullmatch(r"#[0-9a-f]{3}", value):
+        return "#" + "".join(c * 2 for c in value[1:])
+    if re.fullmatch(r"#[0-9a-f]{6}", value):
+        return value
+    return None
+
+
+def rgb(color):
+    return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def luminance(channels):
+    def linear(channel):
+        value = channel / 255
+        return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+    red, green, blue = map(linear, channels)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def readable_color(color, background, target_channel):
+    original = rgb(color)
+    paper_luminance = luminance(rgb(background))
+
+    def readable(channels):
+        darker, lighter = sorted((luminance(channels), paper_luminance))
+        return (lighter + 0.05) / (darker + 0.05) >= MIN_CONTRAST
+
+    def blend(step):
+        return tuple((c * (255 - step) + target_channel * step) // 255 for c in original)
+
+    if readable(original):
+        return color
+    low, high = 1, 255
+    while low < high:
+        step = (low + high) // 2
+        if readable(blend(step)):
+            high = step
+        else:
+            low = step + 1
+    return "#" + "".join(f"{c:02x}" for c in blend(low))
+
+
+def zone_colors(zone):
+    name = zone["zone"]
+    default = NATIONAL_COLORS.get(name)
+    if default is None:
+        default = FALLBACK_COLORS[crc32(name.encode("utf-8")) % len(FALLBACK_COLORS)]
+    override = zone.get("color", zone.get("colour"))
+    if isinstance(override, str):
+        preset = COLOR_PRESETS.get(override.strip().lower())
+        if preset is not None:
+            return preset
+        value = normalize_hex(override)
+        light = dark = value
+    elif isinstance(override, dict):
+        light = normalize_hex(override.get("light"))
+        dark = normalize_hex(override.get("dark"))
+    else:
+        return default
+    return (
+        readable_color(light, FT_PAPER[0], 0) if light else default[0],
+        readable_color(dark, FT_PAPER[1], 255) if dark else default[1],
+    )
 
 
 def default_zones():
@@ -61,6 +191,8 @@ def load_config(path=None):
                 override = z.get("shortLabel")
                 if isinstance(override, str) and (override := override.strip()):
                     zone["shortLabel"] = override[:8]
+                if "color" in z or "colour" in z:
+                    zone["color"] = z.get("color", z.get("colour"))
                 zones.append(zone)
             except (KeyError, TypeError, ValueError, ZoneInfoNotFoundError):
                 pass
@@ -94,19 +226,23 @@ def fmt(dt, hour12, seconds):
 def snapshot(now=None, cfg=None):
     cfg = cfg or load_config()
     now = now or datetime.now(tz=ZoneInfo("UTC"))
+    # auto: Omarchy shells are dark by default; set theme light for FT paper.
+    theme = cfg.get("theme") if cfg.get("theme") in ("light", "dark") else "dark"
     clocks = []
     compact = []
     for z in cfg["zones"]:
         local = now.astimezone(ZoneInfo(z["zone"]))
         time = fmt(local, cfg["hour12"], cfg["showSeconds"])
+        color_light, color_dark = zone_colors(z)
         clocks.append({"label": z["label"], "zone": z["zone"],
             "time": time,
             "day": local.strftime("%a %d %b"),
             "offset": "UTC" + local.strftime("%z")[:3] + ":" + local.strftime("%z")[3:],
-            "daytime": 7 <= local.hour < 19})
+            "daytime": 7 <= local.hour < 19,
+            "color": color_light if theme == "light" else color_dark,
+            "colorLight": color_light,
+            "colorDark": color_dark})
         compact.append(f'{z.get("shortLabel") or short_label(z["label"])} {time}')
-    # auto: Omarchy shells are dark by default; set theme light for FT paper.
-    theme = cfg.get("theme") if cfg.get("theme") in ("light", "dark") else "dark"
     path = config_path()
     home = os.path.expanduser("~").rstrip(os.sep)
     if path == home or path.startswith(home + os.sep):
