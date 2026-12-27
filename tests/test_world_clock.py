@@ -19,6 +19,24 @@ class TestWorldClock(unittest.TestCase):
             path.write_text(json.dumps(raw), encoding="utf-8")
             return wc.load_config(path)
 
+    def assert_readable_colors(self, light, dark):
+        def luminance(color):
+            channels = [int(color[index:index + 2], 16) / 255 for index in (1, 3, 5)]
+            return sum(weight * (value / 12.92 if value <= 0.04045
+                                 else ((value + 0.055) / 1.055) ** 2.4)
+                       for weight, value in zip((0.2126, 0.7152, 0.0722), channels))
+
+        for color, paper in ((light, "#fff1e5"), (dark, "#1a1817")):
+            self.assertRegex(color, r"^#[0-9a-f]{6}$")
+            darker, lighter = sorted((luminance(color), luminance(paper)))
+            self.assertGreaterEqual((lighter + 0.05) / (darker + 0.05), 4.5,
+                                    f"{color} on {paper}")
+
+    def clock_with_color(self, theme="auto", **settings):
+        cfg = self.load_config({"theme": theme, "zones": [
+            {"zone": "Europe/Dublin", **settings}]})
+        return wc.snapshot(cfg=cfg)["clocks"][0]
+
     def test_defaults_winter(self):
         noon = datetime(2026, 12, 24, 12, tzinfo=ZoneInfo("UTC"))
         snap = wc.snapshot(now=noon, cfg=dict(wc.DEFAULTS))
@@ -74,6 +92,83 @@ class TestWorldClock(unittest.TestCase):
         self.assertEqual([c["time"] for c in snap["clocks"]],
                          ["08:00:00 AM", "01:00:00 PM"])
         self.assertTrue(snap["showSeconds"])
+
+    def test_national_default_colors_in_each_theme(self):
+        zones = [*wc.DEFAULTS["zones"], {"zone": "America/Toronto", "label": "Toronto"}]
+        expected = [("#b55200", "#ff9933"), ("#0e6b38", "#34d378"),
+                    ("#1b4d89", "#6da4f5"), ("#b81d24", "#ff6b6b")]
+        for theme, active in (("light", 0), ("dark", 1), ("auto", 1)):
+            with self.subTest(theme=theme):
+                cfg = self.load_config({"theme": theme, "zones": zones})
+                clocks = wc.snapshot(cfg=cfg)["clocks"]
+                self.assertEqual([(c["colorLight"], c["colorDark"]) for c in clocks], expected)
+                self.assertEqual([c["color"] for c in clocks], [pair[active] for pair in expected])
+
+    def test_unmapped_zone_color_is_stable_and_readable(self):
+        name = "Pacific/Chatham"
+        self.assertNotIn(name, wc.NATIONAL_COLORS)
+        first = self.clock_with_color(theme="light", zone=name, label="Chatham")
+        second = self.clock_with_color(theme="dark", zone=name, label="Chatham Islands")
+        pair = first["colorLight"], first["colorDark"]
+        self.assertIn(pair, wc.FALLBACK_COLORS)
+        self.assertEqual(pair, (second["colorLight"], second["colorDark"]))
+        self.assertEqual((first["color"], second["color"]), pair)
+        self.assert_readable_colors(*pair)
+
+    def test_builtin_color_contrast(self):
+        for source in (wc.NATIONAL_COLORS.values(), wc.COLOR_PRESETS.values(), wc.FALLBACK_COLORS):
+            for light, dark in source:
+                with self.subTest(light=light, dark=dark):
+                    self.assert_readable_colors(light, dark)
+
+    def test_single_hex_color_is_normalized(self):
+        for value in (" #0F0 ", "#00FF00"):
+            with self.subTest(value=value):
+                clock = self.clock_with_color(color=value)
+                self.assertEqual(clock["colorDark"], "#00ff00")
+                self.assertEqual(clock["color"], "#00ff00")
+                self.assert_readable_colors(clock["colorLight"], clock["colorDark"])
+
+    def test_per_theme_color_overrides(self):
+        override = {"light": "#123", "dark": "#ABC"}
+        for theme, expected in (("light", "#112233"), ("dark", "#aabbcc")):
+            with self.subTest(theme=theme):
+                clock = self.clock_with_color(theme=theme, color=override)
+                self.assertEqual((clock["colorLight"], clock["colorDark"]), ("#112233", "#aabbcc"))
+                self.assertEqual(clock["color"], expected)
+
+    def test_named_color_and_colour_alias(self):
+        clock = self.clock_with_color(colour="  JaPaN  ")
+        self.assertEqual((clock["colorLight"], clock["colorDark"]), ("#b00841", "#ff7096"))
+        clock = self.clock_with_color(color="ft-teal", colour="japan")
+        self.assertEqual((clock["colorLight"], clock["colorDark"]), ("#0d7680", "#4db6c0"))
+
+    def test_auto_and_invalid_colors_use_national_default(self):
+        for value in ("auto", "  AUTO ", "", "unknown", "#12", "#ggg", "#11223344",
+                      None, 123, [], {}):
+            with self.subTest(value=value):
+                clock = self.clock_with_color(color=value)
+                self.assertEqual((clock["colorLight"], clock["colorDark"]), ("#0e6b38", "#34d378"))
+
+    def test_missing_or_invalid_theme_color_uses_national_default_on_that_side(self):
+        for value, expected in (
+            ({"light": "#123"}, ("#112233", "#34d378")),
+            ({"light": "canada", "dark": "#abc"}, ("#0e6b38", "#aabbcc")),
+            ({"light": "#123", "dark": []}, ("#112233", "#34d378")),
+        ):
+            with self.subTest(value=value):
+                clock = self.clock_with_color(color=value)
+                self.assertEqual((clock["colorLight"], clock["colorDark"]), expected)
+
+    def test_low_contrast_overrides_are_adjusted_on_either_theme(self):
+        for value in ("#777", {"light": "#fff1e5", "dark": "#1a1817"}):
+            with self.subTest(value=value):
+                clock = self.clock_with_color(color=value)
+                light, dark = clock["colorLight"], clock["colorDark"]
+                originals = ("#777777", "#777777") if isinstance(value, str) else tuple(value.values())
+                self.assertNotEqual(light, originals[0])
+                self.assertNotEqual(dark, originals[1])
+                self.assert_readable_colors(light, dark)
 
     def test_load_config_malformed_and_empty_zone(self):
         with tempfile.TemporaryDirectory() as d:

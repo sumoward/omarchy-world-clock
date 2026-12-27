@@ -4,7 +4,7 @@ import Quickshell.Io
 import qs.Ui
 
 // World Clock bar widget. FT look: salmon/ink/claret/teal, serif panel.
-// The helper reads zones, labels and time format from config.json.
+// The helper reads zones, labels, colours and time format from config.json.
 BarWidget {
   id: root
   moduleName: "sumoward.world-clock"
@@ -117,7 +117,7 @@ BarWidget {
     }
   }
 
-  // Panel: FT salmon paper, ink serif, claret day / teal night.
+  // Panel: FT salmon paper, ink serif and regional accents.
   PopupWindow {
     id: popup
     visible: root.panelOpen && !root.error && root.state !== null
@@ -146,12 +146,22 @@ BarWidget {
         Repeater {
           model: root.state ? root.state.clocks : []
           Item {
+            id: clockRow
+            readonly property color accentColor: modelData.color || (modelData.daytime ? root.claret : root.teal)
             width: column.width
             height: Math.max(labelCol.implicitHeight, timeText.implicitHeight) + 4
+            Rectangle {
+              id: accent
+              anchors { left: parent.left; top: parent.top; bottom: parent.bottom
+                        topMargin: 2; bottomMargin: 2 }
+              width: 4
+              radius: 2
+              color: clockRow.accentColor
+            }
             Column {
               id: labelCol
-              anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-              width: parent.width - timeText.implicitWidth - 12
+              anchors { left: accent.right; right: timeText.left; verticalCenter: parent.verticalCenter
+                        leftMargin: 8; rightMargin: 12 }
               Text {
                 text: modelData.label
                 textFormat: Text.PlainText
@@ -177,7 +187,7 @@ BarWidget {
               textFormat: Text.PlainText
               font.family: "Georgia, serif"
               font.pixelSize: 20
-              color: modelData.daytime ? root.claret : root.teal
+              color: clockRow.accentColor
             }
           }
         }
